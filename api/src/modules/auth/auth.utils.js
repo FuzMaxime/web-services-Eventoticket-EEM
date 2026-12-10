@@ -1,5 +1,11 @@
 import jwt from "jsonwebtoken";
 import { config } from "../../config.js";
+import {
+  ACCESS_TOKEN_DURATION_S,
+  REFRESH_TOKEN_DURATION_S,
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+} from "./auth.const.js";
 
 export const createAccessToken = (user) =>
   jwt.sign({ sub: String(user._id), role: user.role }, config.jwtAccessSecret, {
@@ -11,9 +17,11 @@ export const createRefreshToken = (user) =>
     expiresIn: REFRESH_TOKEN_DURATION_S,
   });
 
-export const verifyAccessToken = (token) => jwt.verify(token, config.jwtAccessSecret);
+export const verifyAccessToken = (token) =>
+  jwt.verify(token, config.jwtAccessSecret);
 
-export const verifyRefreshToken = (token) => jwt.verify(token, config.jwtRefreshSecret);
+export const verifyRefreshToken = (token) =>
+  jwt.verify(token, config.jwtRefreshSecret);
 
 const cookieOptions = (maxAgeSeconds) => ({
   httpOnly: true,
@@ -23,8 +31,16 @@ const cookieOptions = (maxAgeSeconds) => ({
 });
 
 export const setAuthCookies = (ctx, user) => {
-  ctx.cookies.set(ACCESS_COOKIE, createAccessToken(user), cookieOptions(ACCESS_TOKEN_DURATION_S));
-  ctx.cookies.set(REFRESH_COOKIE, createRefreshToken(user), cookieOptions(REFRESH_TOKEN_DURATION_S));
+  ctx.cookies.set(
+    ACCESS_COOKIE,
+    createAccessToken(user),
+    cookieOptions(ACCESS_TOKEN_DURATION_S),
+  );
+  ctx.cookies.set(
+    REFRESH_COOKIE,
+    createRefreshToken(user),
+    cookieOptions(REFRESH_TOKEN_DURATION_S),
+  );
 };
 
 export const clearAuthCookies = (ctx) => {
@@ -33,4 +49,5 @@ export const clearAuthCookies = (ctx) => {
 };
 
 // Erreur HTTP lisible par le gestionnaire d'erreurs global
-export const httpError = (status, message) => Object.assign(new Error(message), { status, expose: true });
+export const httpError = (status, message) =>
+  Object.assign(new Error(message), { status, expose: true });
