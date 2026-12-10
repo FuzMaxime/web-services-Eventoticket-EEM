@@ -29,7 +29,7 @@
               <div class="text-weight-bold">Une réservation vous attend</div>
               <div class="text-muted">
                 {{ pendingBooking.quantity }} place(s), encore
-                <countdown-timer :expires-at="pendingBooking.expiresAt" />
+                <countdown-timer :expires-at="pendingBooking.expiresAt" @expired="pendingBooking = null" />
               </div>
               <template #action>
                 <q-btn flat no-caps color="primary" label="Reprendre" :to="`/bookings/${pendingBooking.id}`" />
@@ -91,29 +91,59 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import CountdownTimer from '@/components/CountdownTimer.vue'
 import ErrorBanner from '@/components/ErrorBanner.vue'
 import EventCover from '@/components/EventCover.vue'
 import QuantityStepper from '@/components/QuantityStepper.vue'
-import { demoBooking, demoEvents } from '@/demo/data.js'
+import { demoEvents } from '@/demo/data.js'
+import { useBookingStore } from '@/stores/booking.js'
 import { categoryLabel } from '@/utils/categories.js'
 import { formatAddress, formatPeriod, formatPrice } from '@/utils/format.js'
 
 const route = useRoute()
+const router = useRouter()
+const bookings = useBookingStore()
 
 // À brancher : l'événement (GET /events/:id)
 const event = demoEvents.find((item) => item.id === route.params.id) ?? demoEvents[0]
-// À brancher : la réservation en attente de l'acheteur connecté, ou null
-const pendingBooking = demoBooking
-const loading = false
-const problem = null
+
+// Réservation en attente de l'acheteur connecté pour cet événement, ou null.
+const pendingBooking = ref(null)
+const loading = ref(false)
+const problem = ref(null)
 
 const quantity = ref(1)
 
-function onBook() {
-  // À écrire : POST /events/:id/bookings
+async function loadPendingBooking() {
+  try {
+    pendingBooking.value = await bookings.findPending(route.params.id)
+  } catch {
+    // Visiteur non connecté (401) ou autre erreur : pas de bandeau « Reprendre ».
+    pendingBooking.value = null
+  }
+}
+
+onMounted(loadPendingBooking)
+
+async function onBook() {
+  loading.value = true
+  problem.value = null
+  try {
+    const booking = await bookings.create(route.params.id, quantity.value)
+    await router.push({ name: 'booking', params: { id: booking.id } })
+  } catch (error) {
+    if (error.status === 401) {
+      await router.push({ name: 'login', query: { redirect: route.fullPath } })
+      return
+    }
+    problem.value = error.problem
+    // 409 « déjà une réservation en attente » : le bandeau propose de la reprendre.
+    if (error.status === 409) await loadPendingBooking()
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 

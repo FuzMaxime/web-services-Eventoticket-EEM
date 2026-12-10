@@ -5,7 +5,11 @@
 
       <error-banner :problem="problem" />
 
-      <div class="row q-col-gutter-lg reverse-wrap">
+      <div v-if="!booking && loadingBooking" class="row justify-center q-pa-xl">
+        <q-spinner size="48px" color="primary" />
+      </div>
+
+      <div v-if="booking" class="row q-col-gutter-lg reverse-wrap">
         <div class="col-12 col-md-8">
           <template v-if="booking.status === 'pending'">
             <q-banner class="timer-banner q-mb-md">
@@ -19,7 +23,7 @@
               Paiement refusé. Vos places restent réservées : vous pouvez réessayer.
             </q-banner>
 
-            <payment-form :amount-in-cents="booking.totalInCents" :loading="loading" @submit="onPay" />
+            <payment-form :amount-in-cents="booking.totalInCents" :loading="paying" @submit="onPay" />
           </template>
 
           <q-card v-else flat bordered>
@@ -51,7 +55,16 @@
             </q-card-section>
 
             <q-card-actions v-if="booking.status === 'pending'" class="q-px-lg q-pb-lg">
-              <q-btn flat no-caps color="negative" class="full-width" label="Abandonner la réservation" @click="onRelease" />
+              <q-btn
+                flat
+                no-caps
+                color="negative"
+                class="full-width"
+                label="Abandonner la réservation"
+                :loading="releasing"
+                :disable="paying"
+                @click="onRelease"
+              />
             </q-card-actions>
           </q-card>
         </div>
@@ -61,18 +74,26 @@
 </template>
 
 <script setup>
+import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { useQuasar } from 'quasar'
 import CountdownTimer from '@/components/CountdownTimer.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorBanner from '@/components/ErrorBanner.vue'
 import PaymentForm from '@/components/form/PaymentForm.vue'
-import { demoBooking } from '@/demo/data.js'
+import { useBookingStore } from '@/stores/booking.js'
 import { formatAddress, formatPeriod, formatPrice } from '@/utils/format.js'
 
-// À brancher : la réservation (GET /bookings/:id)
-const booking = demoBooking
-const paymentRefused = false
-const loading = false
-const problem = null
+const route = useRoute()
+const $q = useQuasar()
+const bookings = useBookingStore()
+
+const booking = ref(null)
+const loadingBooking = ref(false)
+const paying = ref(false)
+const releasing = ref(false)
+const paymentRefused = ref(false)
+const problem = ref(null)
 
 const states = {
   paid: { icon: 'check_circle', message: 'Paiement accepté, vos billets sont prêts.', action: 'Voir mes billets' },
@@ -80,16 +101,75 @@ const states = {
   expired: { icon: 'timer_off', message: 'Délai dépassé, les places ont été rendues.', action: "Revoir l'événement" },
 }
 
-function onPay(payment) {
-  // À écrire : POST /bookings/:id/payments avec `payment`
+async function loadBooking() {
+  loadingBooking.value = true
+  try {
+    booking.value = await bookings.get(route.params.id)
+  } catch (error) {
+    problem.value = error.problem
+  } finally {
+    loadingBooking.value = false
+  }
+}
+
+onMounted(loadBooking)
+
+async function onPay(payment) {
+  paying.value = true
+  problem.value = null
+  paymentRefused.value = false
+  try {
+    booking.value = await bookings.pay(booking.value.id, payment)
+  } catch (error) {
+    if (error.status === 402) {
+      // Carte refusée : la réservation reste en attente, l'acheteur peut réessayer.
+      paymentRefused.value = true
+    } else {
+      problem.value = error.problem
+      // 409 : la réservation a changé d'état (expirée, déjà payée…), on affiche le nouvel état.
+      if (error.status === 409) await refresh()
+    }
+  } finally {
+    paying.value = false
+  }
 }
 
 function onRelease() {
-  // À écrire : DELETE /bookings/:id
+  $q.dialog({
+    title: 'Abandonner la réservation ?',
+    message: 'Vos places seront rendues immédiatement.',
+    cancel: { flat: true, label: 'Garder mes places' },
+    ok: { unelevated: true, color: 'negative', label: 'Abandonner' },
+    persistent: true,
+  }).onOk(async () => {
+    releasing.value = true
+    problem.value = null
+    try {
+      booking.value = await bookings.release(booking.value.id)
+    } catch (error) {
+      problem.value = error.problem
+      if (error.status === 409) await refresh()
+    } finally {
+      releasing.value = false
+    }
+  })
 }
 
-function onExpired() {
-  // À écrire
+// Recharge la réservation sans masquer la page.
+async function refresh() {
+  try {
+    booking.value = await bookings.get(route.params.id)
+  } catch {
+    // On garde l'affichage actuel.
+  }
+}
+
+// Le serveur passe la réservation à expired dès qu'on la relit après le délai.
+// Si l'horloge du navigateur est un peu en avance, on réessaie une fois.
+async function onExpired() {
+  paymentRefused.value = false
+  await refresh()
+  if (booking.value?.status === 'pending') setTimeout(refresh, 2000)
 }
 </script>
 
