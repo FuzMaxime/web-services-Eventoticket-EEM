@@ -10,6 +10,12 @@ npm install
 cp .env.example .env
 ```
 
+démarrer le mongo local avec le docker compose
+
+```bash
+docker compose up -d
+```
+
 Renseignez `MONGO_URI` et les deux secrets dans `.env`, puis lancez :
 
 ```bash
