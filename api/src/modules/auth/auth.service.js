@@ -11,6 +11,10 @@ export const toPublicUser = (user) => ({
   ...(user.organizationName ? { organizationName: user.organizationName } : {}),
 });
 
+// Empreinte factice : vérifiée quand l'e-mail est inconnu, pour que la réponse
+// (statut, message et temps de calcul) ne révèle pas si le compte existe.
+const DUMMY_HASH = await argon2.hash("mot-de-passe-factice-sans-compte");
+
 export const register = async ({ firstName, lastName, email, password, role, organizationName }) => {
   if (await User.exists({ email })) {
     throw httpError(409, "Un compte existe déjà avec cet email");
@@ -28,7 +32,7 @@ export const register = async ({ firstName, lastName, email, password, role, org
 
 export const login = async (email, password) => {
   const user = await User.findOne({ email }).select("+passwordHash");
-  const valid = await argon2.verify(user?.passwordHash, password);
+  const valid = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);
 
   if (!user || !valid) {
     throw httpError(401, "Email ou mot de passe incorrect");

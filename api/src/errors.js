@@ -1,0 +1,5 @@
+// Erreur HTTP lisible par le gestionnaire d'erreurs global (src/middleware.js).
+// - headers : en-têtes à ajouter à la réponse (ex. Retry-After, WWW-Authenticate)
+// - errors  : détail par champ pour les erreurs de validation (400)
+export const httpError = (status, message, { headers, errors } = {}) =>
+  Object.assign(new Error(message), { status, expose: true, headers, errors })

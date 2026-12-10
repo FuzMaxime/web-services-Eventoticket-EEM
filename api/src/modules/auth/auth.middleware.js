@@ -1,22 +1,27 @@
-import { verifyAccessToken } from "./auth.utils.js";
-import {ACCESS_COOKIE} from "./auth.const.js"
+import { verifyAccessToken, httpError } from "./auth.utils.js";
+import { WWW_AUTHENTICATE } from "./auth.const.js";
 
-const extractToken = (ctx) => {
-  const cookie = ctx.cookies.get(ACCESS_COOKIE);
-  if (cookie) return cookie;
-  const [scheme, value] = (ctx.get("Authorization") || "").split(" ");
-  return scheme === "Bearer" && value ? value : null;
+// Le jeton d'accès n'est lu que dans l'en-tête Authorization: Bearer.
+const extractBearerToken = (ctx) => {
+  const [scheme, value, ...rest] = (ctx.get("Authorization") || "").split(" ");
+  return scheme?.toLowerCase() === "bearer" && value && rest.length === 0 ? value : null;
 };
 
 export const protectedRoute = async (ctx, next) => {
-  const token = extractToken(ctx);
+  const token = extractBearerToken(ctx);
+  if (!token) {
+    throw httpError(401, "Vous devez être connecté", {
+      headers: { "WWW-Authenticate": WWW_AUTHENTICATE },
+    });
+  }
+
   let payload;
   try {
     payload = verifyAccessToken(token);
   } catch {
-    ctx.status = 401;
-    ctx.body = { message: "Vous devez être connecté" };
-    return;
+    throw httpError(401, "Jeton invalide ou expiré", {
+      headers: { "WWW-Authenticate": `${WWW_AUTHENTICATE}, error="invalid_token"` },
+    });
   }
 
   ctx.state.user = { id: payload.sub, role: payload.role };
@@ -26,9 +31,7 @@ export const protectedRoute = async (ctx, next) => {
 export const requireRole = (...roles) => {
   return async (ctx, next) => {
     if (!roles.includes(ctx.state.user?.role)) {
-      ctx.status = 403;
-      ctx.body = { message: "Accès réservé" };
-      return;
+      throw httpError(403, "Accès réservé");
     }
     await next();
   };
