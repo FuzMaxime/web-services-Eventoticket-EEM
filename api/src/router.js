@@ -11,5 +11,7 @@ router.get("/health", (ctx) => {
   ctx.body = { status: isDbConnected() ? "ok" : "unavailable" };
 });
 
+
+
 router.post("/users", validateRequest(RegisterUserSchema), register);
 // Branchez ici les routes de vos modules.

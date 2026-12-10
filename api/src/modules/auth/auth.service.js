@@ -1,13 +1,25 @@
-import { User } from "./user.model"
+import { User } from "./user.model";
 
+export const login = async (email, password) => {};
 
-export const login = async (email, password) => {
+export const register = async (
+  firstname,
+  lastname,
+  email,
+  password,
+  role,
+  organizationName,
+) => {
+  const passwordHash = await argon2.hash(password);
 
-}
+  const createdUser = new User({
+    firstname,
+    lastname,
+    email,
+    passwordHash,
+    role,
+    organizationName,
+  });
 
-export const register = async (firstname, lastname, email, password) => {
-
-  const passwordHash = await argon2.hash(password)
-
-  const createdUser = new User({ firstname, lastname, email, passwordHash })
-}
+  await createdUser.save();
+};
