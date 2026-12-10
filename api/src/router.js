@@ -1,6 +1,6 @@
 import Router from "@koa/router";
 import { isDbConnected } from "./db.js";
-import { validateRequest } from "./modules/shared/validator.js";
+import { validateRequest } from "./middleware.js";
 import { RegisterUserSchema } from "./modules/auth/auth.request.js";
 import { register } from "./modules/auth/auth.controller.js";
 
