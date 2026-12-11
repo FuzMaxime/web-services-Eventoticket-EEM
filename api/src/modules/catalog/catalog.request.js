@@ -23,17 +23,12 @@ const eventFields = z
     priceInCents: z.number().int().min(100).max(100000),
     capacity: z.number().int().min(1).max(10000),
   })
-  .strict() // strict() : pas de champ supplémentaire autorisé
+  .strict()
 
-export const createEventSchema = eventFields
-  .refine((data) => new Date(data.endsAt) > new Date(data.startsAt), {
-    message: 'La date de fin doit être après la date de début',
-    path: ['endsAt'],
-  })
-  .refine((data) => new Date(data.startsAt) > new Date(), {
-    message: 'La date de début doit être dans le futur',
-    path: ['startsAt'],
-  })
+export const createEventSchema = eventFields.refine((data) => new Date(data.endsAt) > new Date(data.startsAt), {
+  message: 'La date de fin doit être après la date de début',
+  path: ['endsAt'],
+})
 
 // Modification : tous les champs sont optionnels, et on peut publier.
 export const updateEventSchema = eventFields

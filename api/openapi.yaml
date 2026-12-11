@@ -545,7 +545,7 @@ components:
     CreateEventRequest:
       type: object
       additionalProperties: false
-      description: La date de fin doit être postérieure à la date de début, et la date de début dans le futur.
+      description: La date de fin doit être postérieure à la date de début. La date de début doit être dans le futur au moment de la publication (409 sinon), pas à la création du brouillon.
       required: [title, description, category, venue, address, startsAt, endsAt, priceInCents, capacity]
       properties:
         title: { type: string, minLength: 3, maxLength: 120, example: Nuit électro }
