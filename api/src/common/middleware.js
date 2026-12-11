@@ -1,20 +1,33 @@
 import { STATUS_CODES } from "node:http";
 import mongoose from "mongoose";
+import { WWW_AUTHENTICATE } from "./constants.js";
 import { httpError } from "./errors.js";
+
+// Détail par champ d'une erreur de validation zod.
+const toFieldErrors = (error) =>
+  error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }));
 
 // Valide le corps de la requête avec un schéma zod et le remplace par la valeur nettoyée.
 export const validateRequest = (schema) => {
   return async (ctx, next) => {
     const result = schema.safeParse(ctx.request.body ?? {});
     if (!result.success) {
-      throw httpError(400, "Données invalides", {
-        errors: result.error.issues.map((issue) => ({
-          path: issue.path.join("."),
-          message: issue.message,
-        })),
-      });
+      throw httpError(400, "Données invalides", { errors: toFieldErrors(result.error) });
     }
     ctx.request.body = result.data;
+    await next();
+  };
+};
+
+// Valide les paramètres d'URL avec un schéma zod. Le résultat nettoyé (nombres convertis,
+// valeurs par défaut appliquées) est placé dans ctx.state.query.
+export const validateQuery = (schema) => {
+  return async (ctx, next) => {
+    const result = schema.safeParse(ctx.query);
+    if (!result.success) {
+      throw httpError(400, "Paramètres de requête invalides", { errors: toFieldErrors(result.error) });
+    }
+    ctx.state.query = result.data;
     await next();
   };
 };
@@ -67,10 +80,13 @@ export const errorHandler = async (ctx, next) => {
 
     if (err.headers) ctx.set(err.headers);
     if (status === 401 && !ctx.response.get("WWW-Authenticate")) {
-      ctx.set("WWW-Authenticate", 'Bearer realm="eventoticket"');
+      ctx.set("WWW-Authenticate", WWW_AUTHENTICATE);
     }
 
     const detail = status < 500 || err.expose ? err.message : "Erreur interne du serveur";
-    sendProblem(ctx, status, detail, err.errors ? { errors: err.errors } : {});
+    sendProblem(ctx, status, detail, {
+      ...err.extensions,
+      ...(err.errors ? { errors: err.errors } : {}),
+    });
   }
 };

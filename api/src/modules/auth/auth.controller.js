@@ -1,12 +1,9 @@
+import { API_PREFIX } from "../../common/constants.js";
+import { httpError } from "../../common/errors.js";
+import { createAccessToken, verifyRefreshToken } from "../../common/jwt.js";
 import * as authService from "./auth.service.js";
-import {
-  clearRefreshCookie,
-  createAccessToken,
-  httpError,
-  setRefreshCookie,
-  verifyRefreshToken,
-} from "./auth.utils.js";
-import { API_PREFIX, REFRESH_COOKIE } from "./auth.const.js";
+import { clearRefreshCookie, setRefreshCookie } from "./auth.utils.js";
+import { REFRESH_COOKIE } from "./auth.const.js";
 
 const sessionExpired = () => httpError(401, "Session expirée, veuillez vous reconnecter");
 

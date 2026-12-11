@@ -1,23 +1,11 @@
 import Router from '@koa/router'
-import { currentUserId, requireAuth } from '../auth/require-auth.js'
-import { HttpError } from '../shared/http-error.js'
+import { protectedRoute } from '../../common/auth.middleware.js'
+import { validateQuery } from '../../common/middleware.js'
 import { ListTicketsQuerySchema } from './booking.request.js'
-import { getUserTicket, listUserTickets } from './ticket.service.js'
+import * as controller from './ticket.controller.js'
 
+// Pas de préfixe ici : /api/v1 est ajouté par le routeur principal (src/router.js).
 export const ticketRouter = new Router()
 
-// Ex. : /users/me/tickets?period=past&page=2
-// validateRequest ne lit que le corps : ici ce sont les paramètres d'URL, validés avec le même schéma Zod.
-ticketRouter.get('/users/me/tickets', requireAuth, async (ctx) => {
-  const result = ListTicketsQuerySchema.safeParse(ctx.query)
-  if (!result.success) {
-    throw new HttpError(400, 'Requête invalide', 'Paramètres invalides', {
-      errors: result.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
-    })
-  }
-  ctx.body = await listUserTickets(currentUserId(ctx), result.data)
-})
-
-ticketRouter.get('/users/me/tickets/:id', requireAuth, async (ctx) => {
-  ctx.body = await getUserTicket(currentUserId(ctx), ctx.params.id)
-})
+ticketRouter.get('/users/me/tickets', protectedRoute, validateQuery(ListTicketsQuerySchema), controller.listMyTickets)
+ticketRouter.get('/users/me/tickets/:id', protectedRoute, controller.getMyTicket)

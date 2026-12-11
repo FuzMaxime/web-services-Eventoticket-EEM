@@ -1,33 +1,13 @@
-import * as service from './service.js'
-import { toEventModel, toPublicEventDto, toOrganizerEventDto } from './dto.js'
-import { listEventsQuerySchema, myEventsQuerySchema } from './validator.js'
-import { httpError } from '../../errors.js'
+import { API_PREFIX } from '../../common/constants.js'
+import { toPage } from '../../common/pagination.js'
+import * as service from './catalog.service.js'
+import { toEventModel, toPublicEventDto, toOrganizerEventDto } from './catalog.dto.js'
 
-// Valide les paramètres d'URL, avec le même format d'erreur que validateRequest.
-function parseQuery(schema, query) {
-  const result = schema.safeParse(query)
-  if (!result.success) {
-    throw httpError(400, 'Paramètres de requête invalides', {
-      errors: result.error.issues.map((issue) => ({
-        path: issue.path.join('.'),
-        message: issue.message,
-      })),
-    })
-  }
-  return result.data
-}
-
-// Format imposé pour toutes les listes : { data, meta }.
-function toPage(items, total, page, limit) {
-  return {
-    data: items,
-    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
-  }
-}
+// Les paramètres d'URL ont déjà été validés par validateQuery (catalog.routes.js) : ils sont dans ctx.state.query.
 
 // GET /events
 export const listEvents = async (ctx) => {
-  const { page, limit, city, category } = parseQuery(listEventsQuerySchema, ctx.query)
+  const { page, limit, city, category } = ctx.state.query
   const { events, total } = await service.getEvents(city, category, page, limit)
   ctx.ok(toPage(events.map(toPublicEventDto), total, page, limit))
 }
@@ -43,7 +23,7 @@ export const createEvent = async (ctx) => {
   const data = toEventModel(ctx.request.body)
   const event = await service.createEvent(ctx.state.user.id, data)
 
-  ctx.set('Location', `/api/v1/users/me/events/${event._id}`)
+  ctx.set('Location', `${API_PREFIX}/users/me/events/${event._id}`)
   ctx.created(toOrganizerEventDto(event))
 }
 
@@ -58,7 +38,7 @@ export const updateEvent = async (ctx) => {
 
 // GET /users/me/events
 export const listMyEvents = async (ctx) => {
-  const { page, limit } = parseQuery(myEventsQuerySchema, ctx.query)
+  const { page, limit } = ctx.state.query
   const { events, total } = await service.getOrganizerEvents(ctx.state.user.id, page, limit)
   ctx.ok(toPage(events.map(toOrganizerEventDto), total, page, limit))
 }
