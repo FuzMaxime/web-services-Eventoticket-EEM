@@ -19,9 +19,10 @@ bookingRouter.get('/bookings/:id', requireAuth, async (ctx) => {
   ctx.body = await getBooking(currentUserId(ctx), ctx.params.id)
 })
 
-// Abandon par l'acheteur.
+// Abandon par l'acheteur : 204 sans corps (cahier des charges, « abandon réussi »).
 bookingRouter.delete('/bookings/:id', requireAuth, async (ctx) => {
-  ctx.body = await releaseBooking(currentUserId(ctx), ctx.params.id)
+  await releaseBooking(currentUserId(ctx), ctx.params.id)
+  ctx.status = 204
 })
 
 // Ex. : /users/me/bookings?status=pending&eventId=… pour reprendre une réservation en cours.

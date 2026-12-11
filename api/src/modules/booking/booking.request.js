@@ -14,5 +14,14 @@ export const ListBookingsQuerySchema = z.object({
   status: z.enum(BOOKING_STATUSES, `Le statut doit être : ${BOOKING_STATUSES.join(', ')}`).optional(),
   eventId: z.string().regex(/^[0-9a-f]{24}$/i, "Identifiant d'événement invalide").optional(),
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  limit: z.coerce.number().int().min(1).max(20).default(20),
+})
+
+// « À venir » : l'événement n'est pas terminé. « Passés » : il est terminé.
+export const TICKET_PERIODS = ['upcoming', 'past']
+
+export const ListTicketsQuerySchema = z.object({
+  period: z.enum(TICKET_PERIODS, `La période doit être : ${TICKET_PERIODS.join(', ')}`).default('upcoming'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(20).default(20),
 })

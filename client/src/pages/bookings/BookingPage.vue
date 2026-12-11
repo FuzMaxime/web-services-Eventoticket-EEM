@@ -119,16 +119,18 @@ async function onPay(payment) {
   problem.value = null
   paymentRefused.value = false
   try {
-    booking.value = await bookings.pay(booking.value.id, payment)
-  } catch (error) {
-    if (error.status === 402) {
+    const result = await bookings.pay(booking.value.id, payment)
+    if (result.status === 'refused') {
       // Carte refusée : la réservation reste en attente, l'acheteur peut réessayer.
       paymentRefused.value = true
     } else {
-      problem.value = error.problem
-      // 409 : la réservation a changé d'état (expirée, déjà payée…), on affiche le nouvel état.
-      if (error.status === 409) await refresh()
+      // Paiement accepté : on recharge la réservation, désormais payée.
+      booking.value = await bookings.get(booking.value.id)
     }
+  } catch (error) {
+    problem.value = error.problem
+    // 409 : la réservation a changé d'état (expirée, déjà payée…), on affiche le nouvel état.
+    if (error.status === 409) await refresh()
   } finally {
     paying.value = false
   }
@@ -145,7 +147,9 @@ function onRelease() {
     releasing.value = true
     problem.value = null
     try {
-      booking.value = await bookings.release(booking.value.id)
+      // L'API répond 204 sans corps : on recharge la réservation, désormais released.
+      await bookings.release(booking.value.id)
+      booking.value = await bookings.get(booking.value.id)
     } catch (error) {
       problem.value = error.problem
       if (error.status === 409) await refresh()

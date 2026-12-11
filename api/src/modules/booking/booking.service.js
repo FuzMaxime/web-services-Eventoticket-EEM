@@ -50,7 +50,6 @@ function toBookingDto(booking, event) {
     createdAt: booking.createdAt,
     expiresAt: booking.expiresAt,
   }
-  if (booking.paidAt) dto.paidAt = booking.paidAt
   return dto
 }
 
@@ -169,6 +168,12 @@ export async function getPayableBooking(userId, bookingId) {
   return { id: String(booking._id), totalInCents: booking.totalCents }
 }
 
+// « Alex Durand » → { firstName: 'Alex', lastName: 'Durand' }.
+function splitName(fullName) {
+  const [firstName, ...rest] = fullName.trim().split(/\s+/)
+  return { firstName, lastName: rest.join(' ') || firstName }
+}
+
 // Enregistre un paiement accepté et émet un billet par place.
 // La condition sur status et expiresAt rend le passage à paid atomique face à l'expiration :
 // une réservation ne peut pas être à la fois payée et expirée.
@@ -182,15 +187,15 @@ export async function markPaid(userId, bookingId, { billingAddress, cardHolder, 
   ).lean()
   if (!booking) throw await notPayable(userId, bookingId)
 
-  const name = await auth.getUserName(userId)
-  const holderName = name ? `${name.firstName} ${name.lastName}` : cardHolder
+  // Le titulaire du billet est l'acheteur ; à défaut, le nom porté sur la carte.
+  const holder = (await auth.getUserName(userId)) ?? splitName(cardHolder)
   await Ticket.insertMany(
     Array.from({ length: booking.quantity }, () => ({
       booking: booking._id,
       event: booking.event,
       user: booking.user,
-      holderName,
+      holder: { firstName: holder.firstName, lastName: holder.lastName },
     })),
   )
-  return toOneDto(booking)
+  return { ...(await toOneDto(booking)), paidAt: booking.paidAt }
 }

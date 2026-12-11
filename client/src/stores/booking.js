@@ -12,7 +12,7 @@ export class ApiError extends Error {
 
 // Le jeton d'accès voyage en cookie : credentials: 'include' suffit.
 // À remplacer par le client HTTP commun quand la partie auth le fournira (renouvellement du jeton sur 401).
-async function request(method, path, body) {
+export async function request(method, path, body) {
   let res
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -47,12 +47,12 @@ export const useBookingStore = defineStore('booking', {
       return data[0] ?? null
     },
 
-    // Abandon : les places sont rendues.
+    // Abandon : les places sont rendues. Réponse 204, sans corps.
     release(bookingId) {
       return request('DELETE', `/bookings/${bookingId}`)
     },
 
-    // payment : { billingAddress, card }, tel qu'émis par PaymentForm. 402 si la carte est refusée.
+    // payment : { billingAddress, card }, tel qu'émis par PaymentForm. Renvoie le paiement : status succeeded ou refused (carte refusée, réservation toujours en attente).
     pay(bookingId, payment) {
       return request('POST', `/bookings/${bookingId}/payments`, payment)
     },
