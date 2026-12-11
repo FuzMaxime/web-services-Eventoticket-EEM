@@ -48,3 +48,18 @@ export const getMyEvent = async (ctx) => {
   const event = await service.getOrganizerEventById(ctx.state.user.id, ctx.params.id)
   ctx.ok(toOrganizerEventDto(event))
 }
+
+// PUT /events/:id/image (corps lu et vérifié par readImageBody)
+export const putEventImage = async (ctx) => {
+  const event = await service.setEventImage(ctx.state.user.id, ctx.params.id, ctx.state.image)
+  ctx.ok(toOrganizerEventDto(event))
+}
+
+// GET /events/:id/image
+export const getEventImage = async (ctx) => {
+  const image = await service.getEventImage(ctx.params.id)
+  ctx.type = image.contentType
+  ctx.set('Cache-Control', 'public, max-age=86400') // imageUrl change à chaque nouvel envoi (?v=…)
+  ctx.lastModified = image.updatedAt
+  ctx.body = Buffer.from(image.data)
+}

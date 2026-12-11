@@ -4,8 +4,11 @@ function required(name) {
   return value
 }
 
+const port = Number(process.env.PORT ?? 3000)
+
 export const config = {
-  port: Number(process.env.PORT ?? 3000),
+  port,
+  publicUrl: (process.env.PUBLIC_URL ?? `http://localhost:${port}`).replace(/\/$/, ''),
   mongoUri: required('MONGO_URI'),
   clientOrigin: required('CLIENT_ORIGIN'),
   jwtAccessSecret: required('JWT_ACCESS_SECRET'),

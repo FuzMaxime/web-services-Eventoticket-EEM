@@ -42,6 +42,7 @@ const eventSchema = new mongoose.Schema(
     seatsTaken: { type: Number, required: true, default: 0, min: 0, validate: Number.isInteger },
     status: { type: String, enum: EVENT_STATUSES, required: true, default: 'draft' },
     publishedAt: { type: Date },
+    imageUpdatedAt: { type: Date },
   },
   { timestamps: true },
 )

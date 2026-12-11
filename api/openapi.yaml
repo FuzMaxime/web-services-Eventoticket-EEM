@@ -222,6 +222,68 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /events/{id}/image:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [events]
+      summary: Image d'un événement publié
+      description: |
+        Renvoie les octets de l'image. Un brouillon, ou un événement sans image, répond 404.
+        L'adresse à utiliser est `imageUrl` : son paramètre `v` change à chaque nouvel envoi,
+        la réponse peut donc être gardée en cache.
+      responses:
+        '200':
+          description: Image
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'public, max-age=86400' }
+            Last-Modified:
+              schema: { type: string }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [events]
+      summary: Envoyer ou remplacer l'image
+      description: |
+        Réservé au propriétaire (l'événement d'un autre organisateur répond 404), brouillon ou publié.
+        Le corps est l'image brute (pas de multipart) : JPEG, PNG ou WebP, 2 Mo au plus.
+        Le contenu doit correspondre au `Content-Type` annoncé (les premiers octets sont vérifiés) ;
+        un corps compressé (`Content-Encoding`) est refusé. Un événement passé répond 409.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema: { type: string, format: binary }
+          image/png:
+            schema: { type: string, format: binary }
+          image/webp:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Image enregistrée ; l'événement est renvoyé avec son nouvel `imageUrl` (vue organisateur)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEvent' }
+        '400':
+          description: Corps vide
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /users/me/events:
     get:
       tags: [events]
@@ -446,10 +508,12 @@ components:
     Page:
       name: page
       in: query
-      schema: { type: integer, minimum: 1, default: 1 }
+      description: Entier écrit en chiffres (1e1, 01 ou 1.0 répondent 400)
+      schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
     Limit:
       name: limit
       in: query
+      description: Entier écrit en chiffres
       schema: { type: integer, minimum: 1, maximum: 20, default: 20 }
     BookingId:
       name: id
@@ -588,7 +652,12 @@ components:
         endsAt: { type: string, format: date-time, example: '2027-04-18T03:00:00Z' }
         priceInCents: { type: integer, example: 1800 }
         availableSeats: { type: integer, minimum: 0, example: 142 }
-        imageUrl: { type: string, format: uri, nullable: true, description: null sans image, example: null }
+        imageUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: Adresse absolue de l'image (GET /events/{id}/image), null sans image
+          example: 'http://localhost:3000/api/v1/events/e_456/image?v=1796983841472'
     OrganizerEvent:
       description: La vue publique, complétée par le statut et la capacité
       allOf:
@@ -766,6 +835,29 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    PayloadTooLarge:
+      description: Image de plus de 2 Mo (refusée dès l'en-tête Content-Length s'il l'annonce)
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                properties:
+                  maxBytes: { type: integer, example: 2097152 }
+    UnsupportedMediaType:
+      description: Type de contenu non accepté, contenu qui ne correspond pas au type annoncé, ou corps compressé
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                properties:
+                  acceptedTypes:
+                    type: array
+                    items: { type: string }
+                    example: [image/jpeg, image/png, image/webp]
     TooManyRequests:
       description: Trop de tentatives
       headers:

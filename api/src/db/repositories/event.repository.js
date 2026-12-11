@@ -1,4 +1,4 @@
-import { Event } from '../models/index.js'
+import { Event, EventImage } from '../models/index.js'
 
 // L'organisateur est joint pour afficher le nom de son organisation.
 const withOrganizer = (query) => query.populate('organizer', 'organizationName')
@@ -94,4 +94,20 @@ export async function holdSeats(eventId, quantity, now = new Date()) {
 // Rend `quantity` places (réservation abandonnée, expirée ou échec de création).
 export async function releaseSeats(eventId, quantity) {
   await Event.updateOne({ _id: eventId, seatsTaken: { $gte: quantity } }, { $inc: { seatsTaken: -quantity } })
+}
+
+// Enregistre (ou remplace) l'image d'un événement de l'organisateur, puis note sa date sur l'événement.
+// Renvoie l'événement à jour, ou null s'il n'appartient pas (ou plus) à cet organisateur.
+export async function saveImage({ eventId, userId }, { contentType, data }, now = new Date()) {
+  await EventImage.updateOne({ event: eventId }, { $set: { contentType, data } }, { upsert: true })
+  return withOrganizer(
+    Event.findOneAndUpdate({ _id: eventId, organizer: userId }, { $set: { imageUpdatedAt: now } }, { returnDocument: 'after' }),
+  )
+}
+
+// Image d'un événement publié : { contentType, data, updatedAt } ou null.
+export async function findPublishedImage(eventId) {
+  const published = await Event.exists({ _id: eventId, status: 'published', imageUpdatedAt: { $exists: true } })
+  if (!published) return null
+  return EventImage.findOne({ event: eventId }, 'contentType data updatedAt')
 }

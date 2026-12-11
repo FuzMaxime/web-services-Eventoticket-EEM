@@ -32,6 +32,7 @@ Renseignez dans `.env` :
 - `SEED_PASSWORD` : mot de passe (12 à 128 caractères) des comptes de démonstration.
 - `MONGO_URI`, `CLIENT_ORIGIN`, `PORT`, `BOOKING_TTL_SECONDS` ont une valeur par défaut adaptée au local
   (`BOOKING_TTL_SECONDS` : durée de la réservation avant expiration, 600 secondes ; réduisez-la pour tester l'expiration).
+- `PUBLIC_URL` (facultatif) : adresse publique de l'API, utilisée pour les `imageUrl` absolues. Par défaut `http://localhost:$PORT`.
 
 Chargez les données de démonstration (annexe B), puis démarrez le serveur :
 

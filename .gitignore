@@ -1,2 +1,5 @@
 # Fichiers système macOS
 .DS_Store
+
+# Collection Bruno locale (tests manuels de l'API)
+bruno/

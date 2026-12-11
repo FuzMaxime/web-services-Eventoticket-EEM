@@ -77,3 +77,22 @@ export const updateEvent = async (userId, eventId, updateData, publish = false) 
 
   return updatedEvent
 }
+
+// Envoi ou remplacement de l'image : réservé au propriétaire, refusé pour un événement passé.
+export const setEventImage = async (userId, eventId, image) => {
+  const event = await getOwnedEvent(userId, eventId)
+  if (event.endDate <= new Date()) {
+    throw httpError(409, 'Impossible de modifier un événement passé')
+  }
+
+  const updatedEvent = await eventRepository.saveImage({ eventId, userId }, image)
+  if (!updatedEvent) throw httpError(404, 'Événement introuvable')
+  return updatedEvent
+}
+
+// Image d'un événement publié (un brouillon ou un événement sans image répond 404).
+export const getEventImage = async (eventId) => {
+  const image = isObjectId(eventId) ? await eventRepository.findPublishedImage(eventId) : null
+  if (!image) throw httpError(404, 'Image introuvable')
+  return image
+}

@@ -1,3 +1,6 @@
+import { config } from '../../common/config.js'
+import { API_PREFIX } from '../../common/constants.js'
+
 export function toEventModel(input) {
   const data = {}
 
@@ -22,6 +25,12 @@ function toAddressDto(address) {
   }
 }
 
+// Adresse absolue de l'image ; ?v=… change à chaque envoi, ce qui permet de la mettre en cache.
+function toImageUrl(event) {
+  if (!event.imageUpdatedAt) return null
+  return `${config.publicUrl}${API_PREFIX}/events/${event._id}/image?v=${event.imageUpdatedAt.getTime()}`
+}
+
 export function toPublicEventDto(event) {
   return {
     id: event._id.toString(),
@@ -35,7 +44,7 @@ export function toPublicEventDto(event) {
     endsAt: event.endDate.toISOString(),
     priceInCents: event.priceCents,
     availableSeats: event.capacity - event.seatsTaken,
-    imageUrl: null,
+    imageUrl: toImageUrl(event),
   }
 }
 
