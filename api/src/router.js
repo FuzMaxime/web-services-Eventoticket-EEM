@@ -7,6 +7,7 @@ import { protectedRoute } from "./modules/auth/auth.middleware.js";
 import { loginRateLimit } from "./modules/auth/login-rate-limit.js";
 import { API_PREFIX } from "./modules/auth/auth.const.js";
 import { catalogRouter } from "./modules/catalog/routes.js";
+import { register } from "./modules/auth/auth.controller.js";
 import { bookingRouter } from "./modules/booking/booking.routes.js";
 import { paymentRouter } from "./modules/payment/payment.routes.js";
 import { ticketRouter } from "./modules/booking/ticket.routes.js";
