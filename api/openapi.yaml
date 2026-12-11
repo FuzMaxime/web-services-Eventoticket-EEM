@@ -5,9 +5,11 @@ info:
   description: |
     API REST de la billetterie Eventoticket.
 
-    Ce fichier décrit le module **auth** (annexes A et C du cahier des charges) et les composants
-    communs (erreurs Problem Details, pagination). Chaque module ajoute ici ses chemins :
-    catalog (événements), booking (réservations, billets), payment.
+    Ce fichier décrit les modules **auth** et **catalog** (annexes A et C du cahier des charges) et
+    les composants communs (erreurs Problem Details, pagination). Chaque module ajoute ici ses chemins :
+    booking (réservations, billets), payment.
+
+    Les dates sont au format ISO 8601 en UTC, et les montants en centimes.
 
     Authentification : le jeton d'accès (JWT, 15 min) est renvoyé dans le corps de `POST /tokens`
     et envoyé ensuite dans `Authorization: Bearer`. Le jeton de rafraîchissement (7 jours) n'est
@@ -18,6 +20,7 @@ servers:
 tags:
   - name: health
   - name: auth
+  - name: events
 paths:
   /health:
     get:
@@ -120,7 +123,154 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AccessToken' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /events:
+    get:
+      tags: [events]
+      summary: Événements publiés et à venir
+      description: |
+        Événements publiés dont la date de fin n'est pas dépassée, triés par date de début croissante.
+        Le filtre `city` porte sur la ville de l'adresse, sans tenir compte des majuscules.
+        Tout paramètre inconnu ou invalide répond 400.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: city
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 100, example: lyon }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/Category' }
+      responses:
+        '200':
+          description: Page d'événements (vue publique)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicEventPage' }
+        '400': { $ref: '#/components/responses/InvalidQuery' }
+    post:
+      tags: [events]
+      summary: Créer un brouillon
+      description: |
+        Réservé aux organisateurs. L'événement est créé en brouillon (`draft`).
+        Tous les champs sont obligatoires ; tout autre champ (`status`, `availableSeats`…) répond 400.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEventRequest' }
+      responses:
+        '201':
+          description: Brouillon créé
+          headers:
+            Location:
+              description: Adresse de l'événement dans l'espace de son organisateur
+              schema: { type: string, example: /api/v1/users/me/events/e_456 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEvent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /events/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [events]
+      summary: Détail d'un événement publié
+      description: Un brouillon répond 404. Un événement passé reste consultable.
+      responses:
+        '200':
+          description: Événement (vue publique)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicEvent' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [events]
+      summary: Modifier ou publier
+      description: |
+        Réservé au propriétaire : l'événement d'un autre organisateur répond 404.
+        Envoyer les champs modifiés, ou `{ "status": "published" }` pour publier.
+
+        Règles (409) :
+        - un événement passé (date de fin dépassée) ne se modifie plus ;
+        - une fois publié, les dates, le lieu et l'adresse sont figés ;
+        - publier un événement dont la date de début est dépassée est refusé ;
+        - la capacité ne descend pas sous les places vendues ou réservées.
+
+        Un événement publié ne revient pas en brouillon : `status` n'accepte que `published`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateEventRequest' }
+      responses:
+        '200':
+          description: Événement modifié (vue organisateur)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEvent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /users/me/events:
+    get:
+      tags: [events]
+      summary: Mes événements
+      description: Tous les événements de l'organisateur connecté, brouillons et événements passés compris, triés par date de début croissante.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Page d'événements (vue organisateur)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEventPage' }
+        '400': { $ref: '#/components/responses/InvalidQuery' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /users/me/events/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [events]
+      summary: Détail d'un de mes événements, brouillon compris
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Événement (vue organisateur)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEvent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
+  parameters:
+    EventId:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de l'événement (un identifiant mal formé répond 404)
+      schema: { type: string, example: e_456 }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 20, default: 20 }
   securitySchemes:
     bearerAuth:
       type: http
@@ -195,6 +345,89 @@ components:
                 properties:
                   path: { type: string, example: password }
                   message: { type: string, example: Le mot de passe doit contenir au moins 12 caractères }
+    Category:
+      type: string
+      enum: [concert, party, festival, show, conference]
+    Address:
+      type: object
+      additionalProperties: false
+      required: [street, postalCode, city]
+      properties:
+        street: { type: string, minLength: 1, maxLength: 200, example: 12 rue des Docks }
+        postalCode: { type: string, pattern: '^\d{5}$', example: '69002' }
+        city: { type: string, minLength: 1, maxLength: 100, example: Lyon }
+    CreateEventRequest:
+      type: object
+      additionalProperties: false
+      description: La date de fin doit être postérieure à la date de début, et la date de début dans le futur.
+      required: [title, description, category, venue, address, startsAt, endsAt, priceInCents, capacity]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120, example: Nuit électro }
+        description: { type: string, minLength: 1, maxLength: 2000, example: Six heures de musique électronique. }
+        category: { $ref: '#/components/schemas/Category' }
+        venue: { type: string, minLength: 1, maxLength: 120, example: Le Hangar }
+        address: { $ref: '#/components/schemas/Address' }
+        startsAt: { type: string, format: date-time, example: '2027-04-17T21:00:00Z' }
+        endsAt: { type: string, format: date-time, example: '2027-04-18T03:00:00Z' }
+        priceInCents: { type: integer, minimum: 100, maximum: 100000, example: 1800 }
+        capacity: { type: integer, minimum: 1, maximum: 10000, example: 200 }
+    UpdateEventRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Les mêmes champs que la création, tous optionnels, plus `status` pour publier.
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        category: { $ref: '#/components/schemas/Category' }
+        venue: { type: string, minLength: 1, maxLength: 120 }
+        address: { $ref: '#/components/schemas/Address' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        priceInCents: { type: integer, minimum: 100, maximum: 100000 }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+        status: { type: string, enum: [published] }
+    PublicEvent:
+      type: object
+      required: [id, title, organizationName, description, category, venue, address, startsAt, endsAt, priceInCents, availableSeats, imageUrl]
+      properties:
+        id: { type: string, example: e_456 }
+        title: { type: string, example: Nuit électro }
+        organizationName: { type: string, example: Collectif Hangar }
+        description: { type: string, example: Six heures de musique électronique. }
+        category: { $ref: '#/components/schemas/Category' }
+        venue: { type: string, example: Le Hangar }
+        address: { $ref: '#/components/schemas/Address' }
+        startsAt: { type: string, format: date-time, example: '2027-04-17T21:00:00Z' }
+        endsAt: { type: string, format: date-time, example: '2027-04-18T03:00:00Z' }
+        priceInCents: { type: integer, example: 1800 }
+        availableSeats: { type: integer, minimum: 0, example: 142 }
+        imageUrl: { type: string, format: uri, nullable: true, description: null sans image, example: null }
+    OrganizerEvent:
+      description: La vue publique, complétée par le statut et la capacité
+      allOf:
+        - $ref: '#/components/schemas/PublicEvent'
+        - type: object
+          required: [status, capacity]
+          properties:
+            status: { type: string, enum: [draft, published], example: published }
+            capacity: { type: integer, minimum: 1, maximum: 10000, example: 200 }
+    PublicEventPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/PublicEvent' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    OrganizerEventPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/OrganizerEvent' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
     PageMeta:
       type: object
       description: Pagination commune à toutes les listes (page à partir de 1, limit de 1 à 20, 20 par défaut)
@@ -207,6 +440,11 @@ components:
   responses:
     BadRequest:
       description: Données invalides
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ValidationProblem' }
+    InvalidQuery:
+      description: Paramètre de pagination ou filtre invalide (page=0, limit=abc, limit=100, catégorie inconnue, paramètre inconnu…)
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ValidationProblem' }

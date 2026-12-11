@@ -1,5 +1,14 @@
 import mongoose from 'mongoose'
-import { addressSchema } from '../shared/address.schema.js'
+
+// Adresse postale de l'événement.
+const addressSchema = new mongoose.Schema(
+  {
+    street: { type: String, required: true, trim: true, maxlength: 200 },
+    postalCode: { type: String, required: true, match: /^\d{5}$/ },
+    city: { type: String, required: true, trim: true, maxlength: 100 },
+  },
+  { _id: false },
+)
 
 export const CATEGORIES = ['concert', 'party', 'festival', 'show', 'conference']
 export const EVENT_STATUSES = ['draft', 'published']

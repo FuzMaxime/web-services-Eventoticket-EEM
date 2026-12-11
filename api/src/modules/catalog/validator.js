@@ -1,7 +1,20 @@
 import { z } from 'zod'
 import { CATEGORIES } from './model.js'
-import { addressInputSchema } from '../shared/address.validator.js'
-import { paginationSchema } from '../shared/pagination.validator.js'
+
+// Adresse postale : rue, code postal à 5 chiffres, ville.
+const addressSchema = z
+  .object({
+    street: z.string().trim().min(1).max(200),
+    postalCode: z.string().regex(/^\d{5}$/, 'Le code postal doit contenir 5 chiffres'),
+    city: z.string().trim().min(1).max(100),
+  })
+  .strict()
+
+// Pagination : les paramètres d'URL arrivent en texte ("2"), z.coerce les transforme en nombre.
+const paginationSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(20).default(20),
+})
 
 const eventFields = z
   .object({
@@ -9,7 +22,7 @@ const eventFields = z
     description: z.string().trim().min(1).max(2000),
     category: z.enum(CATEGORIES),
     venue: z.string().trim().min(1).max(120),
-    address: addressInputSchema,
+    address: addressSchema,
     startsAt: z.iso.datetime(),
     endsAt: z.iso.datetime(),
     priceInCents: z.number().int().min(100).max(100000),
@@ -42,6 +55,9 @@ export const listEventsQuerySchema = paginationSchema
     category: z.enum(CATEGORIES).optional(),
   })
   .strict()
+
+// Query de GET /users/me/events : pagination seule.
+export const myEventsQuerySchema = paginationSchema.strict()
 
 // Un id MongoDB fait 24 caractères hexadécimaux.
 export const eventIdParamsSchema = z.object({

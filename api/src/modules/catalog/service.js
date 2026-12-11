@@ -1,6 +1,6 @@
 import mongoose from 'mongoose'
 import { Event } from './model.js'
-import { HttpError } from '../shared/error.js'
+import { httpError } from '../../errors.js'
 
 // Échappe les caractères spéciaux pour utiliser un texte dans une RegExp.
 function escapeRegex(text) {
@@ -24,24 +24,24 @@ export const createEvent = async (userId, eventData) => {
 
 const getOwnedEvent = async (userId, eventId) => {
     if (!mongoose.isValidObjectId(eventId)) {
-        throw new HttpError(404, 'Événement introuvable')
+        throw httpError(404, 'Événement introuvable')
     }
 
     const event = await Event.findOne({ _id: eventId, organizer: userId })
     if (!event) {
-        throw new HttpError(404, 'Événement introuvable')
+        throw httpError(404, 'Événement introuvable')
     }
     return event.populate('organizer', 'organizationName')
 }
 
 export const getEventById = async (eventId) => {
     if (!mongoose.isValidObjectId(eventId)) {
-        throw new HttpError(404, 'Événement introuvable')
+        throw httpError(404, 'Événement introuvable')
     }
 
     const event = await Event.findOne({ _id: eventId, status: 'published' })
     if (!event) {
-        throw new HttpError(404, 'Événement introuvable')
+        throw httpError(404, 'Événement introuvable')
     }
     return event.populate('organizer', 'organizationName')
 }
@@ -89,13 +89,13 @@ export const updateEvent = async (userId, eventId, updateData, publish = false) 
     const event = await getOwnedEvent(userId, eventId)
 
     if (event.endDate <= new Date()) {
-        throw new HttpError(409, 'Impossible de modifier un événement passé')
+        throw httpError(409, 'Impossible de modifier un événement passé')
     }
 
     if (event.status === 'published') {
         for (const field of ['venue', 'address', 'startDate', 'endDate']) {
             if (updateData[field] !== undefined && !isSameValue(updateData[field], event[field])) {
-                throw new HttpError(409, `Impossible de modifier le champ ${field} d'un événement publié`)
+                throw httpError(409, `Impossible de modifier le champ ${field} d'un événement publié`)
             }
         }
     }
@@ -103,12 +103,12 @@ export const updateEvent = async (userId, eventId, updateData, publish = false) 
     const startDate = updateData.startDate ?? event.startDate
     const endDate = updateData.endDate ?? event.endDate
     if (endDate <= startDate) {
-        throw new HttpError(400, 'La date de fin doit être après la date de début')
+        throw httpError(400, 'La date de fin doit être après la date de début')
     }
 
     if (publish && event.status === 'draft') {
         if (startDate <= new Date()) {
-            throw new HttpError(409, 'Impossible de publier un événement dont la date de début est passée')
+            throw httpError(409, 'Impossible de publier un événement dont la date de début est passée')
         }
         updateData.status = 'published'
         updateData.publishedAt = new Date()
@@ -126,7 +126,7 @@ export const updateEvent = async (userId, eventId, updateData, publish = false) 
     ).populate('organizer', 'organizationName')
 
     if (!updatedEvent) {
-        throw new HttpError(409, 'Impossible de modifier l’événement : capacité inférieure aux places déjà prises')
+        throw httpError(409, 'Impossible de modifier l’événement : capacité inférieure aux places déjà prises')
     }
 
     return updatedEvent

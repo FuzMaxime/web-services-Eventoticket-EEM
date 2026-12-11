@@ -1,14 +1,18 @@
 import * as service from './service.js'
 import { toEventModel, toPublicEventDto, toOrganizerEventDto } from './dto.js'
-import { listEventsQuerySchema } from './validator.js'
-import { paginationSchema } from '../shared/pagination.validator.js'
-import { HttpError } from '../shared/error.js'
+import { listEventsQuerySchema, myEventsQuerySchema } from './validator.js'
+import { httpError } from '../../errors.js'
 
-// Valide les paramètres d'URL (le middleware validateRequest ne gère que le body).
+// Valide les paramètres d'URL, avec le même format d'erreur que validateRequest.
 function parseQuery(schema, query) {
   const result = schema.safeParse(query)
   if (!result.success) {
-    throw new HttpError(400, 'Paramètres de requête invalides')
+    throw httpError(400, 'Paramètres de requête invalides', {
+      errors: result.error.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        message: issue.message,
+      })),
+    })
   }
   return result.data
 }
@@ -54,7 +58,7 @@ export const updateEvent = async (ctx) => {
 
 // GET /users/me/events
 export const listMyEvents = async (ctx) => {
-  const { page, limit } = parseQuery(paginationSchema.strict(), ctx.query)
+  const { page, limit } = parseQuery(myEventsQuerySchema, ctx.query)
   const { events, total } = await service.getOrganizerEvents(ctx.state.user.id, page, limit)
   ctx.ok(toPage(events.map(toOrganizerEventDto), total, page, limit))
 }
