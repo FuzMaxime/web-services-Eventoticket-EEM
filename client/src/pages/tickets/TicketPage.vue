@@ -5,7 +5,11 @@
 
       <error-banner :problem="problem" />
 
-      <q-card flat bordered class="ticket">
+      <div v-if="loading" class="row justify-center q-pa-xl">
+        <q-spinner color="primary" size="48px" />
+      </div>
+
+      <q-card v-else-if="ticket" flat bordered class="ticket">
         <q-card-section class="q-pa-lg">
           <div class="eyebrow text-primary">{{ formatPeriod(ticket.event.startsAt, ticket.event.endsAt) }}</div>
           <h1 class="text-h4 q-mt-sm">{{ ticket.event.title }}</h1>
@@ -27,17 +31,33 @@
 </template>
 
 <script setup>
-import { useRoute } from 'vue-router'
+import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import ErrorBanner from '@/components/ErrorBanner.vue'
-import { demoTickets } from '@/demo/data.js'
+import { useTicketStore } from '@/stores/tickets.js'
 import { formatAddress, formatPeriod } from '@/utils/format.js'
 
 const route = useRoute()
+const router = useRouter()
+const ticketStore = useTicketStore()
 
-// À brancher : le billet (GET /users/me/tickets/:id)
-const all = [...demoTickets.upcoming, ...demoTickets.past]
-const ticket = all.find((item) => item.id === route.params.id) ?? all[0]
-const problem = null
+const ticket = ref(null)
+const loading = ref(true)
+const problem = ref(null)
+
+onMounted(async () => {
+  try {
+    ticket.value = await ticketStore.get(route.params.id)
+  } catch (error) {
+    if (error.status === 401) {
+      await router.push({ name: 'login', query: { redirect: route.fullPath } })
+      return
+    }
+    problem.value = error.problem
+  } finally {
+    loading.value = false
+  }
+})
 </script>
 
 <style scoped lang="scss">

@@ -222,7 +222,7 @@ try {
         booking: booking._id,
         event: event._id,
         user: user1._id,
-        holderName: `${user1.firstName} ${user1.lastName}`,
+        holder: { firstName: user1.firstName, lastName: user1.lastName },
       })),
     )
     await Event.updateOne({ _id: event._id }, { $inc: { seatsTaken: quantity } })

@@ -14,13 +14,13 @@
       <div v-if="loading" class="row justify-center q-pa-xl">
         <q-spinner color="primary" size="48px" />
       </div>
-      <empty-state v-else-if="!tickets[period].length" icon="confirmation_number" message="Aucun billet ici pour le moment.">
+      <empty-state v-else-if="!tickets.length" icon="confirmation_number" message="Aucun billet ici pour le moment.">
         <q-btn unelevated color="primary" label="Explorer les événements" to="/events" />
       </empty-state>
       <div v-else class="column q-gutter-y-md">
-        <ticket-card v-for="ticket in tickets[period]" :key="ticket.id" :ticket="ticket" />
+        <ticket-card v-for="ticket in tickets" :key="ticket.id" :ticket="ticket" />
 
-        <div class="row justify-center">
+        <div v-if="meta.totalPages > 1" class="row justify-center">
           <q-pagination v-model="page" :max="meta.totalPages" direction-links unelevated @update:model-value="onPageChange" />
         </div>
       </div>
@@ -29,26 +29,51 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorBanner from '@/components/ErrorBanner.vue'
 import TicketCard from '@/components/TicketCard.vue'
-import { demoMeta, demoTickets } from '@/demo/data.js'
+import { useTicketStore } from '@/stores/tickets.js'
 
-// À brancher : les billets (GET /users/me/tickets?period=…)
-const tickets = demoTickets
-const meta = demoMeta
-const loading = false
-const problem = null
+const router = useRouter()
+const ticketStore = useTicketStore()
+
+const tickets = ref([])
+const meta = ref({ page: 1, totalPages: 1 })
+const loading = ref(false)
+const problem = ref(null)
 
 const period = ref('upcoming')
 const page = ref(1)
 
+async function load() {
+  loading.value = true
+  problem.value = null
+  try {
+    const result = await ticketStore.list(period.value, page.value)
+    tickets.value = result.data
+    meta.value = result.meta
+  } catch (error) {
+    if (error.status === 401) {
+      await router.push({ name: 'login', query: { redirect: '/tickets' } })
+      return
+    }
+    tickets.value = []
+    problem.value = error.problem
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+
 function onPeriodChange() {
-  // À écrire
+  page.value = 1
+  load()
 }
 
 function onPageChange() {
-  // À écrire
+  load()
 }
 </script>
