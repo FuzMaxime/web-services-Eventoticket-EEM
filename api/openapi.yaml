@@ -38,7 +38,7 @@ paths:
     post:
       tags: [auth]
       summary: Inscription
-      description: Seuls les champs listés sont acceptés. `organizationName` est obligatoire pour un organisateur et interdit sinon.
+      description: Les champs non listés sont ignorés. `organizationName` est obligatoire pour un organisateur et interdit sinon.
       requestBody:
         required: true
         content:
@@ -138,7 +138,6 @@ components:
         status: { type: string, enum: [ok, unavailable] }
     RegisterRequest:
       type: object
-      additionalProperties: false
       required: [firstName, lastName, email, password, role]
       properties:
         firstName: { type: string, minLength: 1, maxLength: 50, example: Camille }
@@ -154,7 +153,6 @@ components:
           example: Collectif Hangar
     LoginRequest:
       type: object
-      additionalProperties: false
       required: [email, password]
       properties:
         email: { type: string, format: email, example: organizer1@eventoticket.test }

@@ -31,7 +31,7 @@ Vérification : `http://localhost:3000/api/v1/health` répond `{"status":"ok"}`.
 | `src/db.js` | Connexion à MongoDB |
 | `src/config.js` | Variables d'environnement |
 | `src/router.js` | Routes sous `/api/v1` |
-| `src/middleware.js` | Validation Joi, gestionnaire d'erreurs unique (Problem Details), en-têtes de sécurité |
+| `src/middleware.js` | Validation zod, gestionnaire d'erreurs unique (Problem Details), en-têtes de sécurité |
 | `src/errors.js` | `httpError(status, message, options)` : erreur HTTP lisible par le gestionnaire d'erreurs |
 | `src/scheduler.js` | Expiration périodique des réservations |
 | `src/modules/` | Vos modules : `auth`, `catalog`, `booking`, `payment` |
