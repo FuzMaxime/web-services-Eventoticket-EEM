@@ -1,26 +1,58 @@
-import { RegisterUserSchema } from "./auth.request.js";
-import * as service from "./auth.service.js";
+import * as authService from "./auth.service.js";
+import {
+  clearRefreshCookie,
+  createAccessToken,
+  httpError,
+  setRefreshCookie,
+  verifyRefreshToken,
+} from "./auth.utils.js";
+import { API_PREFIX, REFRESH_COOKIE } from "./auth.const.js";
+
+const sessionExpired = () => httpError(401, "Session expirée, veuillez vous reconnecter");
+
+export const register = async (ctx) => {
+  const user = await authService.register(ctx.request.body);
+  ctx.status = 201;
+  ctx.set("Location", `${API_PREFIX}/users/me`);
+  ctx.body = authService.toPublicUser(user);
+};
 
 export const login = async (ctx) => {
   const { email, password } = ctx.request.body;
-
-  // todo : rajouter le jwt dans la réponse
-  ctx.ok();
+  const user = await authService.login(email, password);
+  setRefreshCookie(ctx, user);
+  ctx.set("Cache-Control", "no-store");
+  ctx.status = 201;
+  ctx.body = { accessToken: createAccessToken(user) };
 };
 
-export const register = async (ctx) => {
-  const { firstname, lastname, email, password, role, organizationName } =
-    ctx.request.body;
+export const refresh = async (ctx) => {
+  let payload;
   try {
-    service.register(
-      firstname,
-      lastname,
-      email,
-      password,
-      role,
-      organizationName,
-    );
-  } catch (e) {}
-  // todo : rajouter le jwt dans la réponse
-  ctx.ok();
+    payload = verifyRefreshToken(ctx.cookies.get(REFRESH_COOKIE));
+  } catch {
+    clearRefreshCookie(ctx);
+    throw sessionExpired();
+  }
+
+  const user = await authService.findUserById(payload.sub);
+  if (!user) {
+    clearRefreshCookie(ctx);
+    throw sessionExpired();
+  }
+
+  ctx.set("Cache-Control", "no-store");
+  ctx.status = 201;
+  ctx.body = { accessToken: createAccessToken(user) };
+};
+
+export const logout = async (ctx) => {
+  clearRefreshCookie(ctx);
+  ctx.status = 204;
+};
+
+export const me = async (ctx) => {
+  const user = await authService.findUserById(ctx.state.user.id);
+  if (!user) throw httpError(401, "Vous devez être connecté");
+  ctx.body = authService.toPublicUser(user);
 };
