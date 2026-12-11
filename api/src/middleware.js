@@ -2,22 +2,19 @@ import { STATUS_CODES } from "node:http";
 import mongoose from "mongoose";
 import { httpError } from "./errors.js";
 
-// Valide le corps de la requête avec un schéma Joi et le remplace par la valeur nettoyée.
+// Valide le corps de la requête avec un schéma zod et le remplace par la valeur nettoyée.
 export const validateRequest = (schema) => {
   return async (ctx, next) => {
-    const { value, error } = schema.validate(ctx.request.body ?? {}, {
-      abortEarly: false,
-      errors: { wrap: { label: false } },
-    });
-    if (error) {
+    const result = schema.safeParse(ctx.request.body ?? {});
+    if (!result.success) {
       throw httpError(400, "Données invalides", {
-        errors: error.details.map((detail) => ({
-          path: detail.path.join("."),
-          message: detail.message,
+        errors: result.error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
         })),
       });
     }
-    ctx.request.body = value;
+    ctx.request.body = result.data;
     await next();
   };
 };
