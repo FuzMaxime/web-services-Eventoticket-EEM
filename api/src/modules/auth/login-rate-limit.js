@@ -1,4 +1,4 @@
-import { httpError } from "../../errors.js";
+import { httpError } from "../../common/errors.js";
 
 const WINDOW_MS = 60_000;
 const MAX_FAILURES = 5;

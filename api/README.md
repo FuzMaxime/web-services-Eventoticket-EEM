@@ -24,17 +24,34 @@ npm run dev
 
 Vérification : `http://localhost:3000/api/v1/health` répond `{"status":"ok"}`.
 
-| Fichier | Rôle |
+## Organisation du code
+
+Une requête traverse des couches, chacune ne parlant qu'à la suivante :
+
+```
+routes → controller → service → repository → model
+```
+
+- **routes** : déclare les routes du module et les middlewares (authentification, validation).
+- **controller** : lit la requête, appelle le service, écrit la réponse (statut, en-têtes, corps).
+- **service** : règles métier. Il n'importe jamais Mongoose.
+- **repository** (`src/db/repositories`) : toutes les requêtes MongoDB, une par entité.
+- **model** (`src/db/models`) : schémas Mongoose.
+
+Les modules ne s'importent pas entre eux. Ils partagent seulement `src/common/` (dont `protectedRoute` et `requireRole`) et `src/db/`. Le routeur principal (`src/router.js`) est le seul à connaître tous les modules : chacun exporte son routeur (`authRouter`, `catalogRouter`…).
+
+Nommage des fichiers d'un module : `<module>.<rôle>.js` (`auth.controller.js`, `booking.service.js`…), et `<entité>.model.js` / `<entité>.repository.js` dans `db/`.
+
+| Fichier ou dossier | Rôle |
 |---|---|
 | `src/index.js` | Point d'entrée : connecte la base, démarre le serveur et le planificateur |
 | `src/app.js` | Construit l'application Koa, sans la démarrer |
-| `src/db.js` | Connexion à MongoDB |
-| `src/config.js` | Variables d'environnement |
-| `src/router.js` | Routes sous `/api/v1` |
-| `src/middleware.js` | Validation zod, gestionnaire d'erreurs unique (Problem Details), en-têtes de sécurité |
-| `src/errors.js` | `httpError(status, message, options)` : erreur HTTP lisible par le gestionnaire d'erreurs |
+| `src/router.js` | Monte les routeurs des modules sous `/api/v1` et fournit les middlewares d'authentification |
 | `src/scheduler.js` | Expiration périodique des réservations |
-| `src/modules/` | Vos modules : `auth`, `catalog`, `booking`, `payment` |
+| `src/seed.js` | Remet la base dans l'état de l'annexe B |
+| `src/common/` | Ressources partagées : `config.js` (variables d'environnement), `constants.js`, `errors.js` (`httpError`), `middleware.js` (validation zod du corps et des paramètres d'URL, gestionnaire d'erreurs Problem Details, en-têtes de sécurité), `auth.middleware.js` (`protectedRoute`, `requireRole`), `jwt.js`, `pagination.js`, `object-id.js` |
+| `src/db/` | `index.js` (connexion à MongoDB), `models/` (les 4 modèles : user, event, booking, ticket), `repositories/` (un repository par modèle) |
+| `src/modules/` | Les modules : `auth`, `catalog`, `booking` (réservations et billets), `payment` |
 | `openapi.yaml` | Contrat OpenAPI 3 : chaque module y ajoute ses chemins |
 
 ## Authentification

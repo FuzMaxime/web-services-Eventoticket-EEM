@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { CATEGORIES } from './model.js'
+import { paginationSchema } from '../../common/pagination.js'
+import { CATEGORIES } from '../../db/models/index.js'
 
 // Adresse postale : rue, code postal à 5 chiffres, ville.
 const addressSchema = z
@@ -9,12 +10,6 @@ const addressSchema = z
     city: z.string().trim().min(1).max(100),
   })
   .strict()
-
-// Pagination : les paramètres d'URL arrivent en texte ("2"), z.coerce les transforme en nombre.
-const paginationSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(20).default(20),
-})
 
 const eventFields = z
   .object({

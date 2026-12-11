@@ -1,11 +1,8 @@
 import argon2 from 'argon2'
 import mongoose from 'mongoose'
-import { config } from './config.js'
-import { connectDb, disconnectDb } from './db.js'
-import { User } from './modules/auth/user.model.js'
-import { Event } from './modules/catalog/model.js'
-import { Booking } from './modules/booking/booking.model.js'
-import { Ticket } from './modules/booking/ticket.model.js'
+import { config } from './common/config.js'
+import { connectDb, disconnectDb } from './db/index.js'
+import { Booking, Event, Ticket, User } from './db/models/index.js'
 
 // Remet la base dans l'état décrit en annexe B du cahier des charges.
 // Les dates sont calculées à partir de maintenant : le jeu de données reste valable quel que soit le jour du seed.

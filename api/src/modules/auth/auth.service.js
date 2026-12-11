@@ -1,6 +1,6 @@
 import argon2 from "argon2";
-import { User } from "./user.model.js";
-import { httpError } from "./auth.utils.js";
+import { httpError } from "../../common/errors.js";
+import * as userRepository from "../../db/repositories/user.repository.js";
 
 export const toPublicUser = (user) => ({
   id: String(user._id),
@@ -11,19 +11,15 @@ export const toPublicUser = (user) => ({
   ...(user.organizationName ? { organizationName: user.organizationName } : {}),
 });
 
-// Empreinte factice : vérifiée quand l'e-mail est inconnu, pour que la réponse
-// (statut, message et temps de calcul) ne révèle pas si le compte existe.
-const DUMMY_HASH = await argon2.hash("mot-de-passe-factice-sans-compte");
-
 export const register = async ({ firstName, lastName, email, password, role, organizationName }) => {
-  if (await User.exists({ email })) {
+  if (await userRepository.existsByEmail(email)) {
     throw httpError(409, "Un compte existe déjà avec cet email");
   }
 
   const passwordHash = await argon2.hash(password);
 
   try {
-    return await User.create({ firstName, lastName, email, passwordHash, role, organizationName });
+    return await userRepository.create({ firstName, lastName, email, passwordHash, role, organizationName });
   } catch (err) {
     if (err?.code === 11000) throw httpError(409, "Un compte existe déjà avec cet email");
     throw err;
@@ -31,13 +27,12 @@ export const register = async ({ firstName, lastName, email, password, role, org
 };
 
 export const login = async (email, password) => {
-  const user = await User.findOne({ email }).select("+passwordHash");
-  const valid = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);
-
-  if (!user || !valid) {
+  const user = await userRepository.findByEmailWithHash(email);
+  // Même message que l'e-mail soit inconnu ou le mot de passe faux : la réponse ne révèle pas si le compte existe.
+  if (!user || !(await argon2.verify(user.passwordHash, password))) {
     throw httpError(401, "Email ou mot de passe incorrect");
   }
   return user;
 };
 
-export const findUserById = (id) => User.findById(id);
+export const findUserById = (id) => userRepository.findById(id);

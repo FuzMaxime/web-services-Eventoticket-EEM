@@ -2,8 +2,8 @@ import Koa from 'koa'
 import cors from '@koa/cors'
 import { bodyParser } from '@koa/bodyparser'
 import respond from 'koa-respond'
-import { config } from './config.js'
-import { errorHandler, securityHeaders } from './middleware.js'
+import { config } from './common/config.js'
+import { errorHandler, securityHeaders } from './common/middleware.js'
 import { router } from './router.js'
 
 export const app = new Koa()

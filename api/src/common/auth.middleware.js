@@ -1,5 +1,6 @@
-import { verifyAccessToken, httpError } from "./auth.utils.js";
-import { WWW_AUTHENTICATE } from "./auth.const.js";
+import { httpError } from "./errors.js";
+import { verifyAccessToken } from "./jwt.js";
+import { WWW_AUTHENTICATE } from "./constants.js";
 
 // Le jeton d'accès n'est lu que dans l'en-tête Authorization: Bearer.
 const extractBearerToken = (ctx) => {

@@ -1,6 +1,6 @@
 import { app } from './app.js'
-import { config } from './config.js'
-import { connectDb } from './db.js'
+import { config } from './common/config.js'
+import { connectDb } from './db/index.js'
 import { startScheduler } from './scheduler.js'
 
 await connectDb(config.mongoUri)

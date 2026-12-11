@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ROLES } from "./user.model.js";
+import { ROLES } from "../../db/models/index.js";
 
 export const RegisterUserSchema = z
   .object({
