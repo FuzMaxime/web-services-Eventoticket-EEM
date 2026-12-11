@@ -3,7 +3,7 @@ import mongoose from 'mongoose'
 import { config } from './config.js'
 import { connectDb, disconnectDb } from './db.js'
 import { User } from './modules/auth/user.model.js'
-import { Event } from './modules/catalog/event.model.js'
+import { Event } from './modules/catalog/model.js'
 import { Booking } from './modules/booking/booking.model.js'
 import { Ticket } from './modules/booking/ticket.model.js'
 

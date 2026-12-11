@@ -1,5 +1,14 @@
 import mongoose from 'mongoose'
-import { addressSchema } from '../shared/address.schema.js'
+
+// Adresse postale de l'événement.
+const addressSchema = new mongoose.Schema(
+  {
+    street: { type: String, required: true, trim: true, maxlength: 200 },
+    postalCode: { type: String, required: true, match: /^\d{5}$/ },
+    city: { type: String, required: true, trim: true, maxlength: 100 },
+  },
+  { _id: false },
+)
 
 export const CATEGORIES = ['concert', 'party', 'festival', 'show', 'conference']
 export const EVENT_STATUSES = ['draft', 'published']
@@ -27,7 +36,6 @@ const eventSchema = new mongoose.Schema(
       },
     },
     capacity: { type: Number, required: true, min: 1, max: 10_000, validate: Number.isInteger },
-    // Prix d'une place en centimes (1 € à 1 000 €).
     priceCents: { type: Number, required: true, min: 100, max: 100_000, validate: Number.isInteger },
     // Places vendues ou gardées par une réservation en attente.
     // Incrémenté de façon atomique ({ $inc } conditionné à la capacité) pour gérer les réservations simultanées.
