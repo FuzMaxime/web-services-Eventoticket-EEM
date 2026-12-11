@@ -5,9 +5,9 @@ info:
   description: |
     API REST de la billetterie Eventoticket.
 
-    Ce fichier décrit les modules **auth** et **catalog** (annexes A et C du cahier des charges) et
-    les composants communs (erreurs Problem Details, pagination). Chaque module ajoute ici ses chemins :
-    booking (réservations, billets), payment.
+    Ce fichier décrit les modules **auth**, **catalog**, **booking** (réservations et billets) et
+    **payment** (annexes A et C du cahier des charges), ainsi que les composants communs
+    (erreurs Problem Details, pagination).
 
     Les dates sont au format ISO 8601 en UTC, et les montants en centimes.
 
@@ -21,6 +21,9 @@ tags:
   - name: health
   - name: auth
   - name: events
+  - name: bookings
+  - name: payments
+  - name: tickets
 paths:
   /health:
     get:
@@ -255,6 +258,183 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /events/{id}/bookings:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [bookings]
+      summary: Réserver
+      description: |
+        Garde les places et crée une réservation en attente de paiement (`pending`), valable 10 minutes
+        par défaut (`BOOKING_TTL_SECONDS`). Le serveur fige le prix de l'événement et calcule le total ;
+        tout prix envoyé par le client est ignoré. Les champs inconnus sont ignorés.
+
+        Règles (409) :
+        - un acheteur n'a qu'une réservation en attente par événement (le corps contient `bookingId`) ;
+        - il doit rester assez de places (le corps contient `availableSeats`) ;
+        - l'événement ne doit pas être terminé (date de fin dépassée).
+
+        Un événement inexistant, en brouillon ou à l'identifiant mal formé répond 404.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBookingRequest' }
+      responses:
+        '201':
+          description: Réservation créée
+          headers:
+            Location:
+              description: Adresse de la réservation
+              schema: { type: string, example: /api/v1/bookings/b_789 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /users/me/bookings:
+    get:
+      tags: [bookings]
+      summary: Mes réservations
+      description: |
+        Réservations de l'acheteur connecté, de la plus récente à la plus ancienne.
+        `status=pending&eventId=…` permet de reprendre une réservation en cours.
+        Une réservation en attente dont le délai est dépassé est d'abord passée à `expired`.
+        Un paramètre de pagination ou un filtre invalide répond 400.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/BookingStatus' }
+        - name: eventId
+          in: query
+          schema: { type: string, pattern: '^[0-9a-fA-F]{24}$', example: 66f1a2b3c4d5e6f7a8b9c0d1 }
+      responses:
+        '200':
+          description: Page de réservations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingPage' }
+        '400': { $ref: '#/components/responses/InvalidQuery' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    get:
+      tags: [bookings]
+      summary: État d'une réservation
+      description: La réservation d'un autre acheteur répond 404.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Réservation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [bookings]
+      summary: Abandonner une réservation en attente
+      description: |
+        La réservation passe à `released` et les places sont rendues.
+        Une réservation qui n'est plus en attente (payée, abandonnée, expirée) répond 409,
+        avec son statut dans `bookingStatus`.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Réservation abandonnée
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /bookings/{id}/payments:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [payments]
+      summary: Payer une réservation (paiement simulé)
+      description: |
+        Seules deux cartes de test existent : `4242424242424242` (acceptée) et `4000000000000002` (refusée).
+        Tout autre numéro, une carte expirée ou un format invalide répond 400 et rien n'est enregistré.
+        Le numéro complet et le cryptogramme ne sont jamais conservés.
+
+        Répond 201 dans les deux cas :
+        - `succeeded` : la réservation passe à `paid` et un billet est émis par place ;
+        - `refused` : la réservation reste `pending`, on peut réessayer.
+
+        La réservation d'un autre acheteur répond 404. Une réservation déjà payée, abandonnée ou expirée
+        répond 409, avec son statut dans `bookingStatus`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentRequest' }
+      responses:
+        '201':
+          description: Paiement traité (accepté ou refusé)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /users/me/tickets:
+    get:
+      tags: [tickets]
+      summary: Mes billets
+      description: |
+        Billets de l'acheteur connecté, triés par date de début croissante.
+        `period=upcoming` (défaut) : événement pas encore terminé ; `period=past` : événement terminé.
+        Un paramètre de pagination ou un filtre invalide répond 400.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: period
+          in: query
+          schema: { type: string, enum: [upcoming, past], default: upcoming }
+      responses:
+        '200':
+          description: Page de billets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketPage' }
+        '400': { $ref: '#/components/responses/InvalidQuery' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users/me/tickets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identifiant du billet (un identifiant mal formé répond 404)
+        schema: { type: string, example: t_012 }
+    get:
+      tags: [tickets]
+      summary: Un billet
+      description: Le billet d'un autre acheteur répond 404.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Billet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ticket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   parameters:
     EventId:
@@ -271,6 +451,12 @@ components:
       name: limit
       in: query
       schema: { type: integer, minimum: 1, maximum: 20, default: 20 }
+    BookingId:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de la réservation (un identifiant mal formé répond 404)
+      schema: { type: string, example: b_789 }
   securitySchemes:
     bearerAuth:
       type: http
@@ -437,6 +623,105 @@ components:
         limit: { type: integer, minimum: 1, maximum: 20 }
         total: { type: integer, minimum: 0 }
         totalPages: { type: integer, minimum: 0 }
+    EventSummary:
+      type: object
+      description: Résumé de l'événement, repris dans les réservations et les billets
+      required: [id, title, venue, address, startsAt, endsAt]
+      properties:
+        id: { type: string, example: e_456 }
+        title: { type: string, example: Nuit électro }
+        venue: { type: string, example: Le Hangar }
+        address: { $ref: '#/components/schemas/Address' }
+        startsAt: { type: string, format: date-time, example: '2027-04-17T21:00:00Z' }
+        endsAt: { type: string, format: date-time, example: '2027-04-18T03:00:00Z' }
+    CreateBookingRequest:
+      type: object
+      required: [quantity]
+      properties:
+        quantity: { type: integer, minimum: 1, maximum: 10, example: 2 }
+    BookingStatus:
+      type: string
+      enum: [pending, paid, released, expired]
+    Booking:
+      type: object
+      required: [id, event, quantity, unitPriceInCents, totalInCents, status, billingAddress, createdAt, expiresAt]
+      properties:
+        id: { type: string, example: b_789 }
+        event: { $ref: '#/components/schemas/EventSummary' }
+        quantity: { type: integer, minimum: 1, maximum: 10, example: 2 }
+        unitPriceInCents: { type: integer, example: 1800 }
+        totalInCents: { type: integer, example: 3600 }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        billingAddress:
+          allOf:
+            - $ref: '#/components/schemas/BillingAddress'
+          nullable: true
+          description: null tant que la réservation n'est pas payée, puis l'adresse envoyée au paiement
+        createdAt: { type: string, format: date-time, example: '2027-03-02T14:00:00Z' }
+        expiresAt: { type: string, format: date-time, example: '2027-03-02T14:10:00Z' }
+    BookingPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Booking' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    BillingAddress:
+      type: object
+      required: [street, postalCode, city]
+      properties:
+        street: { type: string, minLength: 1, maxLength: 200, example: 3 place Bellecour }
+        postalCode: { type: string, pattern: '^\d{5}$', example: '69002' }
+        city: { type: string, minLength: 1, maxLength: 100, example: Lyon }
+    Card:
+      type: object
+      required: [holderName, number, expiryMonth, expiryYear, cvc]
+      properties:
+        holderName: { type: string, minLength: 1, maxLength: 100, example: Alex Durand }
+        number:
+          type: string
+          description: 16 chiffres (espaces tolérés). Seules les deux cartes de test sont acceptées.
+          example: '4242424242424242'
+        expiryMonth: { type: integer, minimum: 1, maximum: 12, example: 12 }
+        expiryYear: { type: integer, minimum: 2000, maximum: 2100, example: 2030 }
+        cvc: { type: string, pattern: '^\d{3}$', example: '123' }
+    PaymentRequest:
+      type: object
+      required: [billingAddress, card]
+      properties:
+        billingAddress: { $ref: '#/components/schemas/BillingAddress' }
+        card: { $ref: '#/components/schemas/Card' }
+    Payment:
+      type: object
+      required: [bookingId, status, amountInCents, createdAt]
+      properties:
+        bookingId: { type: string, example: b_789 }
+        status: { type: string, enum: [succeeded, refused] }
+        amountInCents: { type: integer, example: 3600 }
+        createdAt: { type: string, format: date-time, example: '2027-03-02T14:04:00Z' }
+    Ticket:
+      type: object
+      required: [id, code, bookingId, holder, event]
+      properties:
+        id: { type: string, example: t_012 }
+        code: { type: string, description: '32 caractères hexadécimaux aléatoires, unique', example: 9f2c7a41d8e34b0fa6c15e7d2b90c3aa }
+        bookingId: { type: string, example: b_789 }
+        holder:
+          type: object
+          required: [firstName, lastName]
+          properties:
+            firstName: { type: string, example: Alex }
+            lastName: { type: string, example: Durand }
+        event: { $ref: '#/components/schemas/EventSummary' }
+    TicketPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Ticket' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
   responses:
     BadRequest:
       description: Données invalides
@@ -475,7 +760,9 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     Conflict:
-      description: Conflit (e-mail déjà utilisé, plus de places, état incompatible)
+      description: |
+        Conflit (e-mail déjà utilisé, plus de places, événement terminé, état incompatible).
+        Selon le cas, le corps ajoute `bookingId`, `availableSeats` ou `bookingStatus`.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
